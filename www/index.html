@@ -1,1 +1,216 @@
 
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>World in levels</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101b35;color:white;font-family:Arial;text-align:center;overflow:hidden}
+h1{color:#ffd84d;text-shadow:3px 3px #a34c20}
+button{border:0;border-radius:12px;padding:14px 22px;font-size:18px;font-weight:bold;background:#ffd84d;color:#17213a;margin:7px}
+.screen{display:none;padding:20px}
+.active{display:block}
+.levels{display:flex;justify-content:center;flex-wrap:wrap}
+.levels button{width:75px;height:65px}
+#game{display:none}
+canvas{background:#75c9f5;width:100%;max-width:800px;height:auto;border:4px solid white;border-radius:8px;touch-action:none}
+.controls{display:flex;justify-content:space-between;max-width:800px;margin:8px auto}
+.controls button{width:65px;height:60px;touch-action:none}
+#message{font-size:20px;color:#ffe36a}
+</style>
+</head>
+<body>
+
+<section id="menu" class="screen active">
+<h1>WORLD IN LEVELS</h1>
+<p>¡Supera los niveles y llega a la meta!</p>
+<button onclick="showLevels()">JUGAR</button>
+</section>
+
+<section id="selection" class="screen">
+<h1>SELECCIONAR NIVEL</h1>
+<div class="levels" id="levelButtons"></div>
+<button onclick="showMenu()">VOLVER</button>
+</section>
+
+<section id="game">
+<h2 id="levelTitle">Nivel 1</h2>
+<canvas id="canvas" width="800" height="450"></canvas>
+<div class="controls">
+<div>
+<button id="left">◀</button>
+<button id="right">▶</button>
+</div>
+<div>
+<button id="jump">A</button>
+<button id="run">B</button>
+</div>
+</div>
+<p id="message"></p>
+<button onclick="showLevels()">SALIR</button>
+</section>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+let level=1,unlocked=Number(localStorage.getItem("unlocked")||1);
+let player, platforms, coins, enemies, goal, camera=0;
+let keys={left:false,right:false,jump:false,run:false};
+let running=false,won=false;
+
+function showMenu(){
+ stopGame();
+ document.getElementById("menu").classList.add("active");
+ document.getElementById("selection").classList.remove("active");
+}
+function showLevels(){
+ stopGame();
+ document.getElementById("menu").classList.remove("active");
+ document.getElementById("selection").classList.add("active");
+ let box=document.getElementById("levelButtons");
+ box.innerHTML="";
+ for(let i=1;i<=5;i++){
+  let b=document.createElement("button");
+  b.textContent=i<=unlocked?i:"🔒";
+  b.disabled=i>unlocked;
+  b.onclick=()=>startLevel(i);
+  box.appendChild(b);
+ }
+}
+function stopGame(){
+ running=false;
+ document.getElementById("game").style.display="none";
+}
+function startLevel(n){
+ level=n;won=false;camera=0;
+ document.getElementById("selection").classList.remove("active");
+ document.getElementById("game").style.display="block";
+ document.getElementById("levelTitle").textContent="NIVEL "+n;
+ document.getElementById("message").textContent="";
+ player={x:50,y:300,w:30,h:40,vx:0,vy:0,ground:false};
+ platforms=[
+  {x:0,y:410,w:500,h:40},
+  {x:160,y:340,w:120,h:18},
+  {x:350,y:285,w:120,h:18},
+  {x:530,y:350,w:130,h:18},
+  {x:720,y:300,w:120,h:18},
+  {x:900,y:410,w:500,h:40}
+ ];
+ coins=[
+  {x:200,y:300,taken:false},
+  {x:390,y:245,taken:false},
+  {x:580,y:310,taken:false},
+  {x:770,y:260,taken:false}
+ ];
+ enemies=[
+  {x:420,y:390,w:30,h:20,dir:1},
+  {x:980,y:390,w:30,h:20,dir:-1}
+ ];
+ goal={x:1320,y:350,w:35,h:60};
+ running=true;
+ requestAnimationFrame(loop);
+}
+function bindButton(id,key){
+ const b=document.getElementById(id);
+ b.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true});
+ b.addEventListener("pointerup",()=>keys[key]=false);
+ b.addEventListener("pointerleave",()=>keys[key]=false);
+ b.addEventListener("pointercancel",()=>keys[key]=false);
+}
+bindButton("left","left");
+bindButton("right","right");
+bindButton("jump","jump");
+bindButton("run","run");
+
+function loop(){
+ if(!running)return;
+ update();
+ draw();
+ requestAnimationFrame(loop);
+}
+function update(){
+ if(won)return;
+ let speed=keys.run?5:3;
+ player.vx=keys.left?-speed:keys.right?speed:0;
+ player.x+=player.vx;
+ if(keys.jump&&player.ground){
+  player.vy=-11;
+  player.ground=false;
+ }
+ keys.jump=false;
+ player.vy+=0.5;
+ player.y+=player.vy;
+ player.ground=false;
+
+ for(let p of platforms){
+  if(player.x+player.w>p.x&&player.x<p.x+p.w&&
+     player.y+player.h>=p.y&&player.y+player.h<=p.y+20&&player.vy>=0){
+   player.y=p.y-player.h;
+   player.vy=0;
+   player.ground=true;
+  }
+ }
+ for(let c of coins){
+  if(!c.taken&&Math.abs(player.x-c.x)<25&&Math.abs(player.y-c.y)<30){
+   c.taken=true;
+  }
+ }
+ for(let e of enemies){
+  e.x+=e.dir*1.2;
+  if(e.x<390||e.x>1050)e.dir*=-1;
+  if(player.x<e.x+e.w&&player.x+player.w>e.x&&player.y<e.y+e.h&&player.y+player.h>e.y){
+   player.x=50;player.y=300;player.vy=0;
+  }
+ }
+ if(player.y>500){player.x=50;player.y=300;player.vy=0}
+ if(player.x+player.w>=goal.x){
+  won=true;
+  document.getElementById("message").textContent="¡NIVEL COMPLETADO!";
+  if(level===unlocked&&unlocked<5){
+   unlocked++;
+   localStorage.setItem("unlocked",unlocked);
+  }
+  setTimeout(()=>{if(running)showLevels()},1400);
+ }
+ camera=Math.max(0,Math.min(700,player.x-250));
+}
+function draw(){
+ ctx.clearRect(0,0,800,450);
+ ctx.save();
+ ctx.translate(-camera,0);
+ // cielo y nubes
+ ctx.fillStyle="#75c9f5";ctx.fillRect(camera,0,800,450);
+ ctx.fillStyle="white";
+ for(let x=80;x<1500;x+=260){
+  ctx.beginPath();ctx.arc(x,75,22,0,7);ctx.arc(x+25,65,27,0,7);ctx.arc(x+55,75,20,0,7);ctx.fill();
+ }
+ // plataformas
+ for(let p of platforms){
+  ctx.fillStyle="#278b42";ctx.fillRect(p.x,p.y,p.w,p.h);
+  ctx.fillStyle="#65d34e";ctx.fillRect(p.x,p.y,p.w,7);
+ }
+ // monedas
+ for(let c of coins)if(!c.taken){
+  ctx.fillStyle="#ffdc27";ctx.beginPath();ctx.arc(c.x,c.y,9,0,7);ctx.fill();
+ }
+ // enemigos
+ for(let e of enemies){
+  ctx.fillStyle="#8b3d9d";ctx.fillRect(e.x,e.y,e.w,e.h);
+  ctx.fillStyle="white";ctx.fillRect(e.x+6,e.y+5,5,5);ctx.fillRect(e.x+19,e.y+5,5,5);
+ }
+ // meta
+ ctx.fillStyle="#f5f5f5";ctx.fillRect(goal.x,goal.y,7,60);
+ ctx.fillStyle="#ff4141";ctx.fillRect(goal.x+7,goal.y,35,22);
+ // personaje original
+ ctx.fillStyle="#ff9d32";ctx.fillRect(player.x,player.y,player.w,player.h);
+ ctx.fillStyle="#263b85";ctx.fillRect(player.x,player.y+25,player.w,15);
+ ctx.fillStyle="white";ctx.fillRect(player.x+18,player.y+8,6,6);
+ ctx.restore();
+}
+showMenu();
+</script>
+</body>
+</html>
+
